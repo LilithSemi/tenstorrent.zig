@@ -53,9 +53,10 @@ fn result(hart: usize) *volatile protocol.Result {
     return &@as([*]volatile protocol.Result, @ptrFromInt(protocol.results))[hart];
 }
 
+/// Also runs when a program jumps back to the start of the loader. The run that
+/// the program came from ends here.
 export fn boot(hart: usize) callconv(.c) void {
-    result(hart).sequence = 0;
-    result(hart).running = 0;
+    finish(hart, command(hart).sequence, .returned, 0);
     fence();
     result(hart).ready = protocol.ready;
 }

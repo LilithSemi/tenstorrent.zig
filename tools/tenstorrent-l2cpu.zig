@@ -9,7 +9,7 @@ const protocol = l2cpu.protocol;
 const program = @embedFile("x280_program");
 /// The layout of `Job` in `tests/x280_program.zig`.
 const Job = extern struct { op: Op, harts: u32, a: u64 = 0, b: u64 = 0, c: u64 = 0, bytes: u64 = 0, repeats: u64 = 1 };
-const Op = enum(u32) { hello, spin, fill, read, write, copy, scalar_copy, triad, flush };
+const Op = enum(u32) { hello, spin, fill, read, write, copy, scalar_copy, triad, flush, leave };
 
 const job_address = protocol.job;
 /// The arrays are below 256 MiB of the card memory of the tile.
@@ -86,6 +86,13 @@ fn hello(device: *tt.Device, io: std.Io, index: u2) !void {
     std.debug.print("endless loop on hart 0: {t} at 0x{x}\n", .{ result.outcome, result.mepc });
     _ = try runJob(device, io, index, job);
     std.debug.print("all harts run again\n", .{});
+    // Firmware hands a hart back with a jump to the start of the loader.
+    var leave = job;
+    leave.op = .leave;
+    leave.a = protocol.code;
+    _ = try runJob(device, io, index, leave);
+    _ = try runJob(device, io, index, job);
+    std.debug.print("all harts came back to the loader and run again\n", .{});
 }
 
 fn stream(device: *tt.Device, io: std.Io, index: u2) !void {

@@ -15,7 +15,7 @@ pub const Job = extern struct {
     repeats: u64,
 
     /// `hello` returns the size of a vector register in bytes.
-    pub const Op = enum(u32) { hello, spin, fill, read, write, copy, scalar_copy, triad, flush };
+    pub const Op = enum(u32) { hello, spin, fill, read, write, copy, scalar_copy, triad, flush, leave };
 };
 
 const flush_line = 0x0201_0200;
@@ -32,6 +32,11 @@ export fn _start(hart: usize, job_address: u64) linksection(".text.start") callc
             : [size] "=r" (-> u64),
         ),
         .spin => while (true) asm volatile ("nop"),
+        // `a` is the start of the loader.
+        .leave => asm volatile ("jr %[to]"
+            :
+            : [to] "r" (job.a),
+        ),
         .fill => fill(a, part),
         .read => read(b, part),
         .write => write(a, part),
