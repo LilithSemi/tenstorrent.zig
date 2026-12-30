@@ -208,6 +208,11 @@ is a function `fn (hart: usize, arg: u64) callconv(.c) u64`. After a timeout,
 `tt.l2cpu.interrupt` ends the program. `tests/x280_program.zig` is a program in
 Zig.
 
+A large image, such as a kernel, goes to card memory with `tt.l2cpu.load`.
+Card memory starts at `tt.l2cpu.dram_cached`. `run` can start it: the hart
+number and `arg` arrive in the registers that RISC-V firmware expects for the
+hart number and the device tree.
+
 ```
 tenstorrent-l2cpu status CARD        read the state, change nothing
 tenstorrent-l2cpu boot CARD TILE     start the loader
@@ -216,6 +221,7 @@ tenstorrent-l2cpu stream CARD TILE   memory speed
 ```
 
 - A tile starts one time only. Only a reset of the full card puts it back.
+- `boot` makes all 2 MiB of the L3 cache, so the tile has no on chip memory.
 - The loader uses 1 MiB at 240 MiB of the card memory of the tile. Keep other
   data out of it.
 - The harts stay out of reset after the host program ends, and a later program
@@ -224,8 +230,8 @@ tenstorrent-l2cpu stream CARD TILE   memory speed
 - A tile needs `powerOn` for reads and writes, as a compute tile does. A read
   without it probably took a card off the PCIe bus.
 
-One tile reads and writes its card memory at about 1.1 GB/s with 4 harts. This is
-without tuning.
+One tile reads and writes its card memory at 1.0 to 1.1 GB/s with 4 harts, and
+at 0.8 to 1.0 GB/s with 1 hart. The cause of this limit is not known.
 
 ## Many cards
 

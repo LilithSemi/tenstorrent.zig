@@ -3,6 +3,7 @@
 //! there while a loader runs.
 
 const offset = 0x0F00_0000;
+pub const size = 1 << 20;
 /// The mailbox and the stacks, past the caches.
 pub const data: u64 = 0x0000_3000_0000 + offset;
 /// The loader and the programs, through the caches. The host writes them at the

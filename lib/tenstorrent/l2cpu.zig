@@ -19,6 +19,9 @@ pub const dram: u64 = 0x0000_3000_0000;
 
 const loader = @embedFile("x280_loader");
 const prefetcher = 0x0203_0000;
+/// The last of the 16 ways of the L3 that is cache. The rest is on chip memory.
+const way_enable = 0x0201_0008;
+const dram_size = 4 << 30;
 
 const arc: Coord = .{ .x = 8, .y = 0 };
 const reset_register = 0x8003_0014;
@@ -109,6 +112,7 @@ pub fn boot(card: anytype, io: std.Io, index: u2) !void {
     if (before.released(index)) return error.AlreadyStarted;
     // Tiles 2 and 3 have the same card memory, so one loader is all it can hold.
     if (index >= 2 and before.released(index ^ 1)) return error.MemoryInUse;
+    try enableCache(card, tile);
     const zero: [4096]u8 = @splat(0);
     var at = protocol.commands;
     while (at < protocol.data_end) : (at += zero.len) try card.write(tile, at, zero[0..@min(zero.len, protocol.data_end - at)]);
@@ -150,6 +154,22 @@ pub fn write(card: anytype, index: u2, address: u64, bytes: []const u8) !void {
         if (!std.mem.eql(u8, check[0..n], bytes[done..][0..n])) return error.WriteNotSeen;
         done += n;
     }
+}
+
+/// Writes a large image to the card memory of the tile. Only the last word of
+/// each part is read back. The memory of the loader is refused.
+pub fn load(card: anytype, index: u2, address: u64, bytes: []const u8) !void {
+    if (address < dram_cached or address - dram_cached > dram_size) return error.OutOfBounds;
+    if (bytes.len > dram_size - (address - dram_cached)) return error.OutOfBounds;
+    const end = address + bytes.len;
+    if (address < protocol.code + protocol.size and end > protocol.code) return error.Overlap;
+    try card.writeBulk(tiles[index], address, bytes);
+}
+
+/// Makes all of the L3 cache. Only a reset of the card can undo this.
+fn enableCache(card: anytype, tile: Coord) !void {
+    try write32(card, tile, way_enable, 15);
+    if (try read32(card, tile, way_enable) != 15) return error.CacheNotEnabled;
 }
 
 /// Releases the tile from reset. The clock is slow for the release and then
@@ -262,4 +282,24 @@ test "a tile is released at a slow clock and the clock returns" {
 test "no write after a register that is not a clock" {
     var card: Fake = .{ .clock = .{ .dividers = 0, .post_dividers = 0 } };
     try std.testing.expectError(error.UnexpectedRegister, status(&card));
+}
+
+test "an image does not reach the loader or leave the card memory" {
+    const Card = struct {
+        writes: usize = 0,
+
+        pub fn writeBulk(card: *@This(), _: Coord, _: u64, _: []const u8) !void {
+            card.writes += 1;
+        }
+    };
+    var card: Card = .{};
+    const bytes: [16]u8 = @splat(0);
+    try load(&card, 0, dram_cached, &bytes);
+    try load(&card, 0, protocol.code - bytes.len, &bytes);
+    try load(&card, 0, protocol.code + protocol.size, &bytes);
+    try std.testing.expectError(error.Overlap, load(&card, 0, protocol.code - 8, &bytes));
+    try std.testing.expectError(error.Overlap, load(&card, 0, protocol.code + protocol.size - 8, &bytes));
+    try std.testing.expectError(error.OutOfBounds, load(&card, 0, dram, &bytes));
+    try std.testing.expectError(error.OutOfBounds, load(&card, 0, dram_cached + dram_size - 8, &bytes));
+    try std.testing.expectEqual(3, card.writes);
 }
