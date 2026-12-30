@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// One L2CPU tile of a Blackhole card as a machine with four SiFive X280 harts.
+/dts-v1/;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	model = "Tenstorrent Blackhole X280 tile";
+	compatible = "tenstorrent,blackhole-x280";
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <50000000>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "sifive,x280", "riscv";
+			reg = <0>;
+			mmu-type = "riscv,sv57";
+			riscv,isa = "rv64imafdcv_zicsr_zifencei_zfh_zba_zbb_sscofpmf";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "v", "zicsr",
+				"zifencei", "zfh", "zba", "zbb", "sscofpmf";
+
+			intc0: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+		};
+
+		cpu@1 {
+			device_type = "cpu";
+			compatible = "sifive,x280", "riscv";
+			reg = <1>;
+			mmu-type = "riscv,sv57";
+			riscv,isa = "rv64imafdcv_zicsr_zifencei_zfh_zba_zbb_sscofpmf";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "v", "zicsr",
+				"zifencei", "zfh", "zba", "zbb", "sscofpmf";
+
+			intc1: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+		};
+
+		cpu@2 {
+			device_type = "cpu";
+			compatible = "sifive,x280", "riscv";
+			reg = <2>;
+			mmu-type = "riscv,sv57";
+			riscv,isa = "rv64imafdcv_zicsr_zifencei_zfh_zba_zbb_sscofpmf";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "v", "zicsr",
+				"zifencei", "zfh", "zba", "zbb", "sscofpmf";
+
+			intc2: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+		};
+
+		cpu@3 {
+			device_type = "cpu";
+			compatible = "sifive,x280", "riscv";
+			reg = <3>;
+			mmu-type = "riscv,sv57";
+			riscv,isa = "rv64imafdcv_zicsr_zifencei_zfh_zba_zbb_sscofpmf";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "v", "zicsr",
+				"zifencei", "zfh", "zba", "zbb", "sscofpmf";
+
+			intc3: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+		};
+	};
+
+	memory@400030000000 {
+		device_type = "memory";
+		reg = <0x4000 0x30000000 0x0 0xd0000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		// The resident loader and the mailbox.
+		loader@40003f000000 {
+			reg = <0x4000 0x3f000000 0x0 0x200000>;
+			no-map;
+		};
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		timer@2000000 {
+			compatible = "tenstorrent,blackhole-clint", "sifive,clint0";
+			reg = <0x0 0x2000000 0x0 0x10000>;
+			interrupts-extended = <&intc0 3>, <&intc0 7>, <&intc1 3>, <&intc1 7>,
+				<&intc2 3>, <&intc2 7>, <&intc3 3>, <&intc3 7>;
+		};
+
+		plic: interrupt-controller@c000000 {
+			compatible = "tenstorrent,blackhole-plic", "sifive,plic-1.0.0";
+			reg = <0x0 0xc000000 0x0 0x4000000>;
+			interrupt-controller;
+			#interrupt-cells = <1>;
+			riscv,ndev = <128>;
+			interrupts-extended = <&intc0 11>, <&intc0 9>, <&intc1 11>, <&intc1 9>,
+				<&intc2 11>, <&intc2 9>, <&intc3 11>, <&intc3 9>;
+		};
+
+		virtio@10001000 {
+			compatible = "virtio,mmio";
+			reg = <0x0 0x10001000 0x0 0x1000>;
+			interrupts = <1>;
+			interrupt-parent = <&plic>;
+		};
+
+		// The values of `address` and `loader` in the tenstorrent-mailbox module.
+		mailbox@3f100000 {
+			compatible = "tenstorrent,blackhole-mailbox";
+			reg = <0x0 0x3f100000 0x0 0x100000>;
+			tenstorrent,loader = <0x4000 0x3f000000>;
+		};
+	};
+};

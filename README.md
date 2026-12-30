@@ -245,6 +245,10 @@ the firmware `mailbox-test-firmware`, a named path of this build.
 `tt.l2cpu.dram_cached`. `tt.l2cpu.idle` is true if a tile still runs the loader
 and can be used without a new `boot`.
 
+`dts/blackhole-x280.dts` describes one tile as such a machine, for firmware
+that takes a device tree. The named path `x280-device-tree` gives it to other
+builds.
+
 ## Many cards
 
 `device.claim()` returns `error.CardInUse` if another program has claimed the

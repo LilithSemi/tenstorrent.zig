@@ -112,6 +112,7 @@ pub fn build(b: *std.Build) void {
     }});
     l2cpu_tool.root_module.addAnonymousImport("mailbox_firmware", .{ .root_source_file = firmware });
     b.addNamedLazyPath("mailbox-test-firmware", firmware);
+    b.addNamedLazyPath("x280-device-tree", b.path("dts/blackhole-x280.dts"));
 
     const test_filters = b.option([]const []const u8, "test-filter", "Build only the hardware tests with this text in the name") orelse &.{};
     const hw_tests = b.addTest(.{
