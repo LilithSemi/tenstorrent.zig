@@ -139,7 +139,7 @@ fn memory(device: *tt.Device, index: u2) !void {
     var back: [out.len]u8 = undefined;
     for ([_]usize{ 0, 1, 3, 7, 61 }) |skew| {
         @memcpy(mapped.bytes[at + skew ..][0..out.len], &out);
-        asm volatile ("mfence" ::: .{ .memory = true });
+        tt.mmio.fence();
         try device.read(l2cpu.tiles[index], l2cpu.dram_cached + at + skew, &back);
         if (!std.mem.eql(u8, &out, &back)) return error.MappedWriteNotSeen;
         std.mem.reverse(u8, &out);
