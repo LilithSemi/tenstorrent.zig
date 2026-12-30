@@ -233,6 +233,11 @@ tenstorrent-l2cpu stream CARD TILE   memory speed
 One tile reads and writes its card memory at 1.0 to 1.1 GB/s with 4 harts, and
 at 0.8 to 1.0 GB/s with 1 hart. The cause of this limit is not known.
 
+`tt.l2cpu.mailbox` is the layout for a virtual machine on a tile, where the
+host runs the devices: a console, device accesses and interrupts. Firmware
+imports it as the module `tenstorrent-mailbox`. Nothing uses it yet. It takes
+1 MiB at 241 MiB of the card memory, which `load` does not write.
+
 ## Many cards
 
 `device.claim()` returns `error.CardInUse` if another program has claimed the

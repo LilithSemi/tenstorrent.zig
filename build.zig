@@ -10,6 +10,14 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    // A module of its own, so that firmware can use it without the driver.
+    const mailbox = b.addModule("tenstorrent-mailbox", .{
+        .root_source_file = b.path("lib/tenstorrent-mailbox.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    root_module.addImport("tenstorrent-mailbox", mailbox);
+
     // The program for an Ethernet tile that `relay.load` uses.
     const tile_cpu = b.resolveTargetQuery(.{
         .cpu_arch = .riscv32,
@@ -26,6 +34,10 @@ pub fn build(b: *std.Build) void {
 
     const check_step = b.step("check", "Compile the tests without a run, for cross targets");
     check_step.dependOn(&tests.step);
+
+    const mailbox_tests = b.addTest(.{ .root_module = mailbox });
+    test_step.dependOn(&b.addRunArtifact(mailbox_tests).step);
+    check_step.dependOn(&mailbox_tests.step);
 
     const info = b.addExecutable(.{
         .name = "tenstorrent-info",

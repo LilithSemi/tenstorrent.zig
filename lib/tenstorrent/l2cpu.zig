@@ -12,6 +12,14 @@ const Coord = blackhole.Coord;
 pub const tiles = blackhole.l2cpu_tiles;
 
 pub const protocol = @import("x280/protocol.zig");
+pub const mailbox = @import("tenstorrent-mailbox");
+/// The card memory from `protocol.code` that `load` does not write.
+const reserved = protocol.size + mailbox.size;
+
+comptime {
+    if (mailbox.loader != protocol.code or mailbox.address != protocol.data + protocol.size)
+        @compileError("the mailbox follows the loader");
+}
 
 /// The start of the card memory of a tile, through the caches and past them.
 pub const dram_cached: u64 = 0x4000_3000_0000;
@@ -157,12 +165,12 @@ pub fn write(card: anytype, index: u2, address: u64, bytes: []const u8) !void {
 }
 
 /// Writes a large image to the card memory of the tile. Only the last word of
-/// each part is read back. The memory of the loader is refused.
+/// each part is read back. The memory of the loader and the mailbox is refused.
 pub fn load(card: anytype, index: u2, address: u64, bytes: []const u8) !void {
     if (address < dram_cached or address - dram_cached > dram_size) return error.OutOfBounds;
     if (bytes.len > dram_size - (address - dram_cached)) return error.OutOfBounds;
     const end = address + bytes.len;
-    if (address < protocol.code + protocol.size and end > protocol.code) return error.Overlap;
+    if (address < protocol.code + reserved and end > protocol.code) return error.Overlap;
     try card.writeBulk(tiles[index], address, bytes);
 }
 
@@ -296,9 +304,9 @@ test "an image does not reach the loader or leave the card memory" {
     const bytes: [16]u8 = @splat(0);
     try load(&card, 0, dram_cached, &bytes);
     try load(&card, 0, protocol.code - bytes.len, &bytes);
-    try load(&card, 0, protocol.code + protocol.size, &bytes);
+    try load(&card, 0, protocol.code + reserved, &bytes);
     try std.testing.expectError(error.Overlap, load(&card, 0, protocol.code - 8, &bytes));
-    try std.testing.expectError(error.Overlap, load(&card, 0, protocol.code + protocol.size - 8, &bytes));
+    try std.testing.expectError(error.Overlap, load(&card, 0, protocol.code + reserved - 8, &bytes));
     try std.testing.expectError(error.OutOfBounds, load(&card, 0, dram, &bytes));
     try std.testing.expectError(error.OutOfBounds, load(&card, 0, dram_cached + dram_size - 8, &bytes));
     try std.testing.expectEqual(3, card.writes);
