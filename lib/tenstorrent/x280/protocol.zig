@@ -44,7 +44,8 @@ pub const Result = extern struct {
     reserved: [2]u64 = @splat(0),
 };
 
-pub const ready = 0x5245_4144;
+/// Changes with the loader, so that a host does not reuse an older one.
+pub const ready = 0x5245_4145;
 
 comptime {
     if (@sizeOf(Command) != 64 or @sizeOf(Result) != 64) @compileError("one line for each hart");

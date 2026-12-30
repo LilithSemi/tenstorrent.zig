@@ -218,6 +218,8 @@ tenstorrent-l2cpu status CARD        read the state, change nothing
 tenstorrent-l2cpu boot CARD TILE     start the loader
 tenstorrent-l2cpu hello CARD TILE    run programs and interrupt a loop
 tenstorrent-l2cpu stream CARD TILE   memory speed
+tenstorrent-l2cpu mailbox CARD TILE  test firmware against a small monitor
+tenstorrent-l2cpu memory CARD TILE   test the mapping of card memory
 ```
 
 - A tile starts one time only. Only a reset of the full card puts it back.
@@ -235,8 +237,13 @@ at 0.8 to 1.0 GB/s with 1 hart. The cause of this limit is not known.
 
 `tt.l2cpu.mailbox` is the layout for a virtual machine on a tile, where the
 host runs the devices: a console, device accesses and interrupts. Firmware
-imports it as the module `tenstorrent-mailbox`. Nothing uses it yet. It takes
-1 MiB at 241 MiB of the card memory, which `load` does not write.
+imports it as the module `tenstorrent-mailbox`. It takes 1 MiB at 241 MiB of
+the card memory, which `load` does not write. A monitor can test itself with
+the firmware `mailbox-test-firmware`, a named path of this build.
+
+`tt.l2cpu.mapMemory` maps 3.25 GiB of the card memory of a tile, from
+`tt.l2cpu.dram_cached`. `tt.l2cpu.idle` is true if a tile still runs the loader
+and can be used without a new `boot`.
 
 ## Many cards
 

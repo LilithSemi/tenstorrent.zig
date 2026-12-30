@@ -88,7 +88,7 @@ pub fn build(b: *std.Build) void {
         .cpu_model = .{ .explicit = &std.Target.riscv.cpu.generic_rv64 },
         .cpu_features_add = std.Target.riscv.featureSet(&.{ .m, .a, .c, .d, .v, .zicsr, .zifencei }),
     });
-    const loader = bigProgram(b, big_cpu, "loader", "lib/tenstorrent/x280/loader.zig", "lib/tenstorrent/x280/loader.ld");
+    const loader = bigProgram(b, big_cpu, "loader", "lib/tenstorrent/x280/loader.zig", "lib/tenstorrent/x280/loader.ld", &.{});
     root_module.addAnonymousImport("x280_loader", .{ .root_source_file = loader });
 
     const l2cpu_tool = b.addExecutable(.{
@@ -100,10 +100,18 @@ pub fn build(b: *std.Build) void {
             .imports = &.{.{ .name = "tenstorrent", .module = root_module }},
         }),
     });
-    const x280_program = bigProgram(b, big_cpu, "x280_program", "tests/x280_program.zig", "tests/x280.ld");
+    const x280_program = bigProgram(b, big_cpu, "x280_program", "tests/x280_program.zig", "tests/x280.ld", &.{});
     l2cpu_tool.root_module.addAnonymousImport("x280_program", .{ .root_source_file = x280_program });
     b.installArtifact(l2cpu_tool);
     check_step.dependOn(&l2cpu_tool.step);
+
+    // Firmware that a monitor can test itself with, at `l2cpu.protocol.program`.
+    const firmware = bigProgram(b, big_cpu, "mailbox_firmware", "tests/mailbox_firmware.zig", "tests/x280.ld", &.{.{
+        .name = "tenstorrent-mailbox",
+        .module = b.createModule(.{ .root_source_file = b.path("lib/tenstorrent-mailbox.zig") }),
+    }});
+    l2cpu_tool.root_module.addAnonymousImport("mailbox_firmware", .{ .root_source_file = firmware });
+    b.addNamedLazyPath("mailbox-test-firmware", firmware);
 
     const test_filters = b.option([]const []const u8, "test-filter", "Build only the hardware tests with this text in the name") orelse &.{};
     const hw_tests = b.addTest(.{
@@ -126,10 +134,11 @@ pub fn build(b: *std.Build) void {
 }
 
 /// A flat binary for the big cores.
-fn bigProgram(b: *std.Build, cpu: std.Build.ResolvedTarget, name: []const u8, source: []const u8, script: []const u8) std.Build.LazyPath {
+fn bigProgram(b: *std.Build, cpu: std.Build.ResolvedTarget, name: []const u8, source: []const u8, script: []const u8, imports: []const std.Build.Module.Import) std.Build.LazyPath {
     const program = b.addExecutable(.{
         .name = name,
         .root_module = b.createModule(.{
+            .imports = imports,
             .root_source_file = b.path(source),
             .target = cpu,
             .optimize = .ReleaseSmall,

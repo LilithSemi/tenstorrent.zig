@@ -8,6 +8,14 @@ pub const Window = struct {
     offset: usize,
 };
 
+pub const large_window_size = 4 << 30;
+
+/// A mapping of 4 GiB of tile address space.
+pub const LargeWindow = struct {
+    memory: []align(std.heap.page_size_min) u8,
+    id: u32,
+};
+
 /// How `writeAll` sends data to the tiles.
 pub const Order = enum(u1) {
     /// Each write waits for all tiles. Slow.

@@ -10,6 +10,8 @@ const Order = types.Order;
 const Window = types.Window;
 const HostBuffer = types.HostBuffer;
 const window_size = types.window_size;
+const large_window_size = types.large_window_size;
+const LargeWindow = types.LargeWindow;
 
 pub const Error = uapi.Error;
 pub const OpenError = uapi.Error || error{NotBlackhole};
@@ -223,6 +225,32 @@ pub const Transport = struct {
         // Higher address bits select other paths in the PCIe tile.
         if (peer.dma_address >= 1 << 58) return error.Unsupported;
         return peer.dma_address + offset;
+    }
+
+    /// Maps the 4 GiB from `address` with write combining, so reads are slow.
+    /// The card has 8 such windows.
+    pub fn mapLarge(t: *Transport, tile: Coord, address: u64) (uapi.Error || error{ NotPowered, Unaligned })!LargeWindow {
+        try t.checkPower(tile);
+        if (address % large_window_size != 0) return error.Unaligned;
+        var tlb: uapi.AllocateTlb = .{ .size = large_window_size };
+        try uapi.call(t.fd, .allocate_tlb, &tlb);
+        errdefer t.freeWindow(tlb.id);
+        var mapped: ?Target = null;
+        _ = try t.point(tlb.id, &mapped, tile, address, .same_path);
+        const at = linux.mmap(null, large_window_size, .{ .READ = true, .WRITE = true }, .{ .TYPE = .SHARED }, t.fd, @intCast(tlb.mmap_offset_wc));
+        try uapi.check(at);
+        return .{ .memory = @as([*]align(std.heap.page_size_min) u8, @ptrFromInt(at))[0..large_window_size], .id = tlb.id };
+    }
+
+    /// Call this before `close`, which does not end the mapping.
+    pub fn unmapLarge(t: *Transport, large: LargeWindow) void {
+        _ = linux.munmap(large.memory.ptr, large.memory.len);
+        t.freeWindow(large.id);
+    }
+
+    fn freeWindow(t: *Transport, id: u32) void {
+        var unused: uapi.FreeTlb = .{ .id = id };
+        uapi.call(t.fd, .free_tlb, &unused) catch {};
     }
 
     pub fn checkPower(t: *const Transport, tile: Coord) error{NotPowered}!void {

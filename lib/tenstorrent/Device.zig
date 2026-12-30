@@ -17,6 +17,7 @@ pub const Error = transport.Error;
 pub const OpenError = transport.OpenError;
 pub const Order = types.Order;
 pub const HostBuffer = types.HostBuffer;
+pub const LargeWindow = types.LargeWindow;
 
 pub fn open(index: u8) OpenError!Device {
     return .{ .t = try Transport.open(index) };
@@ -94,6 +95,17 @@ pub fn unmapHost(device: *Device, buffer: HostBuffer) Error!void {
 /// for `writeBulk`.
 pub fn mapPeer(device: *Device, far: *Device, tile: Coord, address: u64) (Error || error{NotPowered})!u64 {
     return device.t.mapPeer(&far.t, tile, address);
+}
+
+/// Maps the 4 GiB of a tile from `address`, which is a multiple of 4 GiB.
+/// Writes are combined and have no order until a `fence`. Reads are slow.
+pub fn mapLarge(device: *Device, tile: Coord, address: u64) (Error || error{ NotPowered, Unaligned })!LargeWindow {
+    return device.t.mapLarge(tile, address);
+}
+
+/// Call this before `close`, which does not end the mapping.
+pub fn unmapLarge(device: *Device, large: LargeWindow) void {
+    device.t.unmapLarge(large);
 }
 
 /// A compute tile needs `powerOn` first. An access to a tile with no clock can

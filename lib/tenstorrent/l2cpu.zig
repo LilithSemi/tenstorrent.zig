@@ -8,6 +8,7 @@
 const std = @import("std");
 const blackhole = @import("blackhole.zig");
 const Coord = blackhole.Coord;
+const Device = @import("Device.zig");
 
 pub const tiles = blackhole.l2cpu_tiles;
 
@@ -24,6 +25,11 @@ comptime {
 /// The start of the card memory of a tile, through the caches and past them.
 pub const dram_cached: u64 = 0x4000_3000_0000;
 pub const dram: u64 = 0x0000_3000_0000;
+
+/// The part of card memory that `mapMemory` gives, from `dram_cached`. It is
+/// what one large window reaches.
+pub const mapped_size = large_base + (4 << 30) - dram_cached;
+const large_base: u64 = 0x4000_0000_0000;
 
 const loader = @embedFile("x280_loader");
 const prefetcher = 0x0203_0000;
@@ -174,6 +180,35 @@ pub fn load(card: anytype, index: u2, address: u64, bytes: []const u8) !void {
     try card.writeBulk(tiles[index], address, bytes);
 }
 
+/// True if the tile runs the loader of this library and no hart has a program,
+/// so `run` works without `boot`. Call `powerOn` first.
+pub fn idle(card: anytype, index: u2) !bool {
+    if (!(try status(card)).released(index)) return false;
+    for (0..4) |hart| {
+        var result: protocol.Result = undefined;
+        try card.read(tiles[index], protocol.results + hart * @sizeOf(protocol.Result), std.mem.asBytes(&result));
+        if (result.ready != protocol.ready or result.running != 0) return false;
+    }
+    return true;
+}
+
+pub const Memory = struct {
+    /// Card memory from `dram_cached`, coherent with the caches of the harts.
+    bytes: []u8,
+    window: Device.LargeWindow,
+};
+
+/// Maps the card memory of a tile. Call `powerOn` first, and `unmapMemory`
+/// before the card closes.
+pub fn mapMemory(card: *Device, index: u2) !Memory {
+    const window = try card.mapLarge(tiles[index], large_base);
+    return .{ .bytes = window.memory[dram_cached - large_base ..], .window = window };
+}
+
+pub fn unmapMemory(card: *Device, memory: Memory) void {
+    card.unmapLarge(memory.window);
+}
+
 /// Makes all of the L3 cache. Only a reset of the card can undo this.
 fn enableCache(card: anytype, tile: Coord) !void {
     try write32(card, tile, way_enable, 15);
@@ -310,4 +345,33 @@ test "an image does not reach the loader or leave the card memory" {
     try std.testing.expectError(error.OutOfBounds, load(&card, 0, dram, &bytes));
     try std.testing.expectError(error.OutOfBounds, load(&card, 0, dram_cached + dram_size - 8, &bytes));
     try std.testing.expectEqual(3, card.writes);
+}
+
+test "a tile is idle only if it left reset and each hart waits" {
+    const Card = struct {
+        reset: u32 = 0xF | resetBit(0),
+        results: [4]protocol.Result = @splat(std.mem.zeroes(protocol.Result)),
+
+        pub fn read(card: *@This(), tile: Coord, address: u64, buf: []u8) !void {
+            if (tile.y != 0) {
+                const hart = (address - protocol.results) / @sizeOf(protocol.Result);
+                @memcpy(buf, std.mem.asBytes(&card.results[@intCast(hart)]));
+                return;
+            }
+            const value: u32 = switch (address) {
+                reset_register => card.reset,
+                pll_dividers => 64 << 16,
+                else => 0,
+            };
+            std.mem.writeInt(u32, buf[0..4], value, .little);
+        }
+    };
+    var card: Card = .{};
+    for (&card.results) |*result| result.ready = protocol.ready;
+    try std.testing.expect(try idle(&card, 0));
+    try std.testing.expect(!try idle(&card, 1));
+    card.results[3].running = 1 << 32;
+    try std.testing.expect(!try idle(&card, 0));
+    card.results[3] = std.mem.zeroes(protocol.Result);
+    try std.testing.expect(!try idle(&card, 0));
 }
