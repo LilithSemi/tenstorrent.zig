@@ -17,6 +17,14 @@ pub const LargeWindow = struct {
 };
 
 /// How `writeAll` sends data to the tiles.
+/// The clock of the compute tiles that a `Device` asks for.
+pub const Clock = enum {
+    /// 800 MHz.
+    low,
+    /// 1350 MHz. The card draws much more power.
+    full,
+};
+
 pub const Order = enum(u1) {
     /// Each write waits for all tiles. Slow.
     ordered,

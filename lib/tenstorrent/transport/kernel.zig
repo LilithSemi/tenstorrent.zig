@@ -7,6 +7,7 @@ const blackhole = @import("../blackhole.zig");
 const types = @import("types.zig");
 const Coord = blackhole.Coord;
 const Order = types.Order;
+const Clock = types.Clock;
 const Window = types.Window;
 const HostBuffer = types.HostBuffer;
 const window_size = types.window_size;
@@ -27,6 +28,7 @@ pub const Transport = struct {
     /// The multicast windows of `writeAll`, one for each order and rectangle.
     casts: [2][blackhole.tensix_rectangles.len]?Bulk = @splat(@splat(null)),
     powered: bool = false,
+    clock: Clock = .low,
     /// The card number in `/dev/tenstorrent`.
     index: u8 = 0,
     /// The files that hold tiles in reset at close.
@@ -103,16 +105,19 @@ pub const Transport = struct {
     pub fn powerOn(t: *Transport) (uapi.Error || error{NotP150a})!void {
         // The tile and memory bank tables are for this card only.
         if (!t.isP150a()) return error.NotP150a;
-        try vote(t.fd);
+        try vote(t.fd, t.clock);
         t.powered = true;
     }
 
+    pub fn setClock(t: *Transport, clock: Clock) (uapi.Error || error{NotPowered})!void {
+        if (!t.powered) return error.NotPowered;
+        try vote(t.fd, clock);
+        t.clock = clock;
+    }
+
     /// Asks for power until `fd` closes.
-    fn vote(fd: linux.fd_t) uapi.Error!void {
-        var state: uapi.PowerState = .{
-            .validity = 3,
-            .power_flags = uapi.power_tensix_enable | uapi.power_mrisc_phy_wakeup,
-        };
+    fn vote(fd: linux.fd_t, clock: Clock) uapi.Error!void {
+        var state: uapi.PowerState = .{ .validity = 3, .power_flags = powerFlags(clock) };
         try uapi.call(fd, .set_power_state, &state);
     }
 
@@ -134,7 +139,7 @@ pub const Transport = struct {
         const fd = try openAbove(t.index, t.fd);
         errdefer _ = linux.close(fd);
         // The write at close needs the tile powered by this file.
-        if (blackhole.isTensix(tile)) try vote(fd);
+        if (blackhole.isTensix(tile)) try vote(fd, .low);
         var cleanup: uapi.NocCleanup = .{
             .enabled = 1,
             .x = tile.x,
@@ -351,6 +356,19 @@ pub const Transport = struct {
         return @intCast(offset);
     }
 };
+
+fn powerFlags(clock: Clock) u16 {
+    const on = uapi.power_tensix_enable | uapi.power_mrisc_phy_wakeup;
+    return switch (clock) {
+        .low => on,
+        .full => on | uapi.power_max_ai_clk,
+    };
+}
+
+test "only the full clock sets the clock flag" {
+    try std.testing.expectEqual(0b110, powerFlags(.low));
+    try std.testing.expectEqual(0b111, powerFlags(.full));
+}
 
 test "a second open file cannot claim a claimed card" {
     const first: linux.fd_t = @intCast(linux.memfd_create("card", 0));

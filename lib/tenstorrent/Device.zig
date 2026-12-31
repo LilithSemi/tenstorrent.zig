@@ -18,6 +18,7 @@ pub const OpenError = transport.OpenError;
 pub const Order = types.Order;
 pub const HostBuffer = types.HostBuffer;
 pub const LargeWindow = types.LargeWindow;
+pub const Clock = types.Clock;
 
 pub fn open(index: u8) OpenError!Device {
     return .{ .t = try Transport.open(index) };
@@ -42,6 +43,13 @@ pub fn claim(device: *Device) error{ CardInUse, Unexpected }!void {
 /// Enables the compute tiles and card memory until `close`.
 pub fn powerOn(device: *Device) (Error || error{NotP150a})!void {
     return device.t.powerOn();
+}
+
+/// Asks for a clock until the next call or `close`. A card starts at `.low`.
+/// The driver gives the full clock while any open file of the card asks for it.
+/// Call `powerOn` first.
+pub fn setClock(device: *Device, clock: Clock) (Error || error{NotPowered})!void {
+    return device.t.setClock(clock);
 }
 
 /// The driver holds the five cores of `tile` in reset when the card closes, also
@@ -217,6 +225,7 @@ test "a tile with a clock to vote for gets no access before powerOn" {
     try std.testing.expectError(error.NotPowered, device.read(tile, 0, &bytes));
     try std.testing.expectError(error.NotPowered, device.write(tile, 0, &bytes));
     try std.testing.expectError(error.NotPowered, device.holdCoresOnClose(tile));
+    try std.testing.expectError(error.NotPowered, device.setClock(.full));
     for (blackhole.l2cpu_tiles) |big| try std.testing.expectError(error.NotPowered, device.read(big, 0, &bytes));
     try std.testing.expectError(error.NotPowered, device.writeBulk(tile, 0, &bytes));
 }

@@ -78,6 +78,12 @@ it, `read` and `write` give `error.NotPowered`. An access to a tile with no
 clock can take down the PCIe link.
 `powerOn` gives `error.NotP150a` for a different card.
 
+The compute tiles run at 800 MHz. `setClock(.full)` asks for 1350 MHz and
+`setClock(.low)` ends the request, as `close` does. The new clock is there in
+less than 2 ms. A p150a can draw about two times the power at the full clock.
+The clock is one for the whole card, so it is also faster for other programs
+that use the card.
+
 ## Card memory
 
 `tt.memory.Allocator` gives blocks of card DRAM. The card has 8 banks. Call

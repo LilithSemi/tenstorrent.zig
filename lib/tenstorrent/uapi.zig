@@ -64,6 +64,7 @@ pub const ConfigureTlb = extern struct {
     out_reserved: u64 = 0,
 };
 
+pub const power_max_ai_clk: u16 = 1 << 0;
 pub const power_mrisc_phy_wakeup: u16 = 1 << 1;
 pub const power_tensix_enable: u16 = 1 << 2;
 
