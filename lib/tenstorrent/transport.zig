@@ -9,7 +9,5 @@ const selected = switch (builtin.os.tag) {
 };
 
 pub const Transport = selected.Transport;
-pub const Error = selected.Error;
-pub const OpenError = selected.OpenError;
 
 pub const types = @import("transport/types.zig");

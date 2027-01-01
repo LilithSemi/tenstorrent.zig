@@ -22,7 +22,9 @@
 .equ ID_LOGICAL, 0x148
 
 # A read, and a non posted write on static virtual channel 1.
+.ifndef READ
 .equ READ,  0x0000
+.endif
 .equ WRITE, 0x2092
 
 .equ DATA, 0x40000

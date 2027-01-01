@@ -295,9 +295,10 @@ const address = try first.mapPeer(&second, tile, tt.layout.data);
 - Close the first card before the second. A window of a closed card can point to
   a new target while the first card still writes.
 - The acknowledgement of a write does not show that the data is in the second
-  card. The receiver must check for the data.
-- Writes of one tile stay in order if the card keeps them in order. They share
-  one virtual channel for that, but the hardware documents give no promise.
+  card, and a later write can land first. To send data and then a flag: write the
+  data, wait for the acknowledgements, read 4 bytes of it back through the same
+  address and wait for them, then write the flag. A read does not pass the writes
+  before it.
 
 ### PCIe or the relay
 
@@ -469,6 +470,45 @@ options.
 The exit status is 0 after success, 1 after a failure and 2 if the card is lost.
 A dump file that cannot be written is a failure. The other dumps and `--read`
 still occur.
+
+### Without a card
+
+`tt.sim` runs the same programs on [ttsim](https://github.com/tenstorrent/ttsim),
+the public simulator of Tenstorrent. Build its `libttsim.so` first. The program
+must use libc:
+
+```zig
+var simulator: tt.sim.Simulator = undefined;
+try simulator.init("libttsim.so", .{});
+defer simulator.deinit();
+var device = try simulator.open(0);
+defer device.close();
+```
+
+- The caller owns the `Simulator`. Devices point to it, so it must not move after
+  `init`. The library has one state for each process, so a second `init`
+  gives `error.AlreadyRunning` until `deinit`.
+- `simulator.open` gives a `tt.sim.Device`, with the same functions as `tt.Device`.
+  `mapLarge` gives `error.Unsupported`.
+- No time passes by itself. The chips run in `simulator.advance(clocks)` and
+  for `Options.read_clocks` in each read of a tile, so `Launcher.wait` works. A loop
+  that looks at host memory must call `advance`.
+- A program that does something that the hardware does not define ends the process
+  with a message.
+- The simulator does all writes at once, so it does not find a missing wait for an
+  acknowledgement. `Options.peer_delay` makes writes between cards land late and in
+  any order.
+- The clock counts are not those of a card.
+
+This tool checks the driver this way:
+
+```sh
+zig build sim
+zig-out/bin/tenstorrent-sim PATH/libttsim.so
+```
+
+A build for another x86_64 host needs `-Dtarget=x86_64-linux-gnu`. With
+`x86_64-linux` the tool is static and cannot open the library.
 
 The hardware tests open all four cards. Do not run them while another program
 uses a card. `-Dtest-filter=TEXT` builds only the tests with that text. Build

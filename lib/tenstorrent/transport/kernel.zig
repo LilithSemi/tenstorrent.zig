@@ -4,6 +4,7 @@ const std = @import("std");
 const linux = std.os.linux;
 const uapi = @import("../uapi.zig");
 const blackhole = @import("../blackhole.zig");
+const mmio = @import("../mmio.zig");
 const types = @import("types.zig");
 const Coord = blackhole.Coord;
 const Order = types.Order;
@@ -14,10 +15,10 @@ const window_size = types.window_size;
 const large_window_size = types.large_window_size;
 const LargeWindow = types.LargeWindow;
 
-pub const Error = uapi.Error;
-pub const OpenError = uapi.Error || error{NotBlackhole};
-
 pub const Transport = struct {
+    pub const Error = uapi.Error;
+    pub const OpenError = uapi.Error || error{NotBlackhole};
+
     fd: linux.fd_t,
     info: uapi.DeviceInfo,
     window_id: u32,
@@ -80,6 +81,26 @@ pub const Transport = struct {
         _ = linux.munmap(t.window, window_size);
         _ = linux.close(t.fd);
         t.* = undefined;
+    }
+
+    pub inline fn readWindow(_: *const Transport, window: [*]const volatile u32, offset: usize, buf: []u8) void {
+        mmio.read(window, offset, buf);
+    }
+
+    pub inline fn readWord(_: *const Transport, window: [*]const volatile u32, index: usize) [4]u8 {
+        return std.mem.toBytes(window[index]);
+    }
+
+    pub inline fn writeWindow(_: *const Transport, window: [*]volatile u32, offset: usize, bytes: []const u8) void {
+        mmio.write(window, offset, bytes);
+    }
+
+    pub inline fn writeVectors(_: *const Transport, window: [*]volatile mmio.Vector, offset: usize, bytes: []const u8) void {
+        mmio.writeVectors(window, offset, bytes);
+    }
+
+    pub inline fn fence(_: *const Transport) void {
+        mmio.fence();
     }
 
     pub fn isP150a(t: *const Transport) bool {
@@ -206,8 +227,7 @@ pub const Transport = struct {
     /// the address of `address` at `blackhole.pcie_tile` of this card. It is good to
     /// the end of its 2 MiB block. Close this card before `far`: a window of a
     /// closed card can point to a new target while this card still writes.
-    /// Data and then a flag stay in order if the card keeps the writes in order, as
-    /// for `writeBulk`.
+    /// Before a flag, read 4 bytes of the data back through its address.
     pub fn mapPeer(t: *Transport, far: *Transport, tile: Coord, address: u64) (uapi.Error || error{NotPowered})!u64 {
         try far.checkPower(tile);
         var tlb: uapi.AllocateTlb = .{ .size = window_size };

@@ -8,7 +8,7 @@
 const std = @import("std");
 const blackhole = @import("blackhole.zig");
 const Coord = blackhole.Coord;
-const Device = @import("Device.zig");
+const Device = @import("Device.zig").Device;
 
 pub const tiles = blackhole.l2cpu_tiles;
 

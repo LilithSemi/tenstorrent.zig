@@ -67,6 +67,22 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(run_tool_tests).step);
     check_step.dependOn(&run_tool_tests.step);
 
+    const sim_tool = b.addExecutable(.{
+        .name = "tenstorrent-sim",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/tenstorrent-sim.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{.{ .name = "tenstorrent", .module = root_module }},
+        }),
+    });
+    const sim_copy = tileProgram(b, tile_cpu, "sim_copy", "tests/sim_copy.s", "tests/link.ld");
+    sim_tool.root_module.addAnonymousImport("sim_copy", .{ .root_source_file = sim_copy });
+    const sim_step = b.step("sim", "Build the check of the driver against the simulator ttsim");
+    sim_step.dependOn(&b.addInstallArtifact(sim_tool, .{}).step);
+    check_step.dependOn(&sim_tool.step);
+
     const bench = b.addTest(.{
         .name = "tenstorrent-bench",
         .root_module = b.createModule(.{
@@ -156,6 +172,7 @@ fn tileProgram(b: *std.Build, cpu: std.Build.ResolvedTarget, name: []const u8, s
         .root_module = b.createModule(.{ .target = cpu, .optimize = .ReleaseSmall }),
     });
     program.root_module.addAssemblyFile(b.path(source));
+    program.root_module.addIncludePath(b.path("tests"));
     program.setLinkerScript(b.path(script));
     return program.getEmittedBin();
 }
