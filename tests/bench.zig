@@ -23,12 +23,9 @@ const Args = extern struct {
     own: u32 = 0,
 };
 
-fn program() !tt.Program {
-    const static = struct {
-        var segments: [tt.Program.max_segments]tt.Program.Segment = undefined;
-    };
+fn program(segments: *[tt.Program.max_segments]tt.Program.Segment) !tt.Program {
     return .{
-        .brisc = try tt.elf.image(@embedFile("bench_tile"), &static.segments),
+        .brisc = try tt.elf.image(@embedFile("bench_tile"), segments),
         .args_address = tt.layout.args,
         .args_size_max = @sizeOf(Args),
         .done_address = tt.layout.done,
@@ -122,7 +119,8 @@ fn stream(cards: *Cards, relayed: bool, senders: usize, len: u32, count: u32) !u
         bytes[i] = std.mem.asBytes(&args[i]);
     }
 
-    var launcher = try Launcher.load(&cards.near, tiles, &try program());
+    var segments: [tt.Program.max_segments]tt.Program.Segment = undefined;
+    var launcher = try Launcher.load(&cards.near, tiles, &try program(&segments));
     defer launcher.stop() catch {};
     const io = std.testing.io;
     const start = std.Io.Clock.awake.now(io);
@@ -166,9 +164,10 @@ fn roundTrip(cards: *Cards, relayed: bool, count: u32) !u64 {
         second.destination_high = @truncate(to_near >> 32);
     }
 
-    var sender = try Launcher.load(&cards.near, tiles, &try program());
+    var segments: [tt.Program.max_segments]tt.Program.Segment = undefined;
+    var sender = try Launcher.load(&cards.near, tiles, &try program(&segments));
     defer sender.stop() catch {};
-    var echo = try Launcher.load(&cards.far, tiles, &try program());
+    var echo = try Launcher.load(&cards.far, tiles, &try program(&segments));
     defer echo.stop() catch {};
     const io = std.testing.io;
     try echo.start(&.{std.mem.asBytes(&second)});

@@ -85,13 +85,10 @@ fn reserved(err: CheckError) CheckError {
 
 const code = [_]u8{ 0x6F, 0, 0, 0 };
 
-fn testProgram(address: u32) Program {
-    const S = struct {
-        var segments: [1]Segment = undefined;
-    };
-    S.segments = .{.{ .address = address, .bytes = &code }};
+fn testProgram(address: u32, segments: *[1]Segment) Program {
+    segments.* = .{.{ .address = address, .bytes = &code }};
     return .{
-        .brisc = .{ .entry = address, .segments = &S.segments },
+        .brisc = .{ .entry = address, .segments = segments },
         .args_address = 0x29000,
         .args_size_max = 64,
         .done_address = 0x2A000,
@@ -99,18 +96,21 @@ fn testProgram(address: u32) Program {
 }
 
 test "a program in free tile memory passes" {
-    try testProgram(0x1000).check();
+    var one: [1]Segment = undefined;
+    try testProgram(0x1000, &one).check();
 }
 
 test "segments must stay out of reserved and used memory" {
-    try std.testing.expectError(error.Overlap, testProgram(0x10).check());
-    try std.testing.expectError(error.Overlap, testProgram(0x4).check());
-    try std.testing.expectError(error.Overlap, testProgram(0x29000).check());
-    try std.testing.expectError(error.OutsideTileMemory, testProgram(blackhole.l1_size).check());
+    var one: [1]Segment = undefined;
+    try std.testing.expectError(error.Overlap, testProgram(0x10, &one).check());
+    try std.testing.expectError(error.Overlap, testProgram(0x4, &one).check());
+    try std.testing.expectError(error.Overlap, testProgram(0x29000, &one).check());
+    try std.testing.expectError(error.OutsideTileMemory, testProgram(blackhole.l1_size, &one).check());
 }
 
 test "done word must be aligned and clear of the firmware area" {
-    var p = testProgram(0x1000);
+    var one: [1]Segment = undefined;
+    var p = testProgram(0x1000, &one);
     p.done_address = 0x2A002;
     try std.testing.expectError(error.Misaligned, p.check());
     p.done_address = 0x14;
@@ -118,7 +118,8 @@ test "done word must be aligned and clear of the firmware area" {
 }
 
 test "entry outside the image and an empty program fail" {
-    var p = testProgram(0x1000);
+    var one: [1]Segment = undefined;
+    var p = testProgram(0x1000, &one);
     p.brisc.?.entry = 0x2000;
     try std.testing.expectError(error.BadEntry, p.check());
     p.brisc = null;
@@ -126,7 +127,8 @@ test "entry outside the image and an empty program fail" {
 }
 
 test "the four bytes at the entry must be inside one segment" {
-    var p = testProgram(0x1000);
+    var one: [1]Segment = undefined;
+    var p = testProgram(0x1000, &one);
     var segments = [_]Segment{.{ .address = 0x1000, .bytes = code[0..1] }};
     p.brisc.?.segments = &segments;
     try std.testing.expectError(error.BadEntry, p.check());
